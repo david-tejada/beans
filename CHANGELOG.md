@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0
+
 - `beans-code` starts VS Code with hints from a terminal, in place of `code`: `beans-code .` opens the current folder. Run "Beans: Install 'beans-code' command in PATH" once to get it. If VS Code is already running with hints, it opens what you named there. Use `code` for `--wait` and the other flags only the `code` command handles: `beans-code` refuses them.
 - When an update leaves VS Code running with a relay the new Beans can't talk to, Beans says so and offers to relaunch.
 
