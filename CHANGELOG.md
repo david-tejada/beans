@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `beans-code` starts VS Code with hints from a terminal, in place of `code`: `beans-code .` opens the current folder. Run "Beans: Install 'beans-code' command in PATH" once to get it. If VS Code is already running with hints, it opens what you named there. Use `code` for `--wait` and the other flags only the `code` command handles: `beans-code` refuses them.
+- When an update leaves VS Code running with a relay the new Beans can't talk to, Beans says so and offers to relaunch.
+
 ## 0.4.0
 
 - The Talon commands have new words, and the old ones are gone. The commands that act on rows start with "bean", so they don't clash with other Talon commands such as talon-gaze-ocr's "click": "click air" is now "bean air", "click 3" in the Command Palette is "bean 3", "righty air" is "bean righty air", "open air" is "bean open air", and "file delete air" is "bean delete air". "beans toggle" is "bean toggle". A few changed more than their prefix: "file open folder" is "bean reveal", "file create" and "folder new" are "bean new file" and "bean new folder". The resize commands say "bigger", "smaller" and "size": "bar bigger" for the sidebar, "right bar bigger" for the secondary sidebar, "panel smaller", "view air size 300". "upper" and "downer" keep their words, but they scroll the document now: see below. The full list is in the beans-talon README. Pull beans-talon (`git pull` in its folder) to get the new words.

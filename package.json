@@ -57,6 +57,14 @@
 			{
 				"command": "beans.relaunch",
 				"title": "Beans: Relaunch with hints"
+			},
+			{
+				"command": "beans.installLauncher",
+				"title": "Beans: Install 'beans-code' command in PATH"
+			},
+			{
+				"command": "beans.removeLauncher",
+				"title": "Beans: Remove 'beans-code' command from PATH"
 			}
 		],
 		"configuration": {

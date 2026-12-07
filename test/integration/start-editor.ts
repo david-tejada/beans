@@ -8,6 +8,7 @@ import type { Editor as EditorKind } from "../../src/shared/types";
 import { theiaProgram } from "./theia-program";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
+const RELAY = path.join(ROOT, "dist", "cdp-relay.js");
 
 // Chromium stops animation frames and slows timers in a window it thinks
 // can't be seen: covered by other windows, or in the background. Beans
@@ -74,6 +75,19 @@ export interface Editor {
 	setSettings(settings: object): void;
 	/** Quits the editor and removes its temporary profile. */
 	close(): Promise<void>;
+	/** Runs beans-code with args, as a user would in a terminal. Only an editor started with { launcher: true } has it. */
+	runLauncher?(args: string[]): Promise<LauncherRun>;
+}
+
+/** How a beans-code run ended: its exit code and what it wrote to the terminal. */
+export interface LauncherRun {
+	code: number | null;
+	stderr: string;
+}
+
+export interface StartOptions {
+	/** Start the editor through beans-code's launch mode, as a terminal does, instead of the relay's start-now mode. */
+	launcher?: boolean;
 }
 
 /**
@@ -81,7 +95,7 @@ export interface Editor {
  * the relay's start-now mode, and waits for the hints to appear in the
  * Explorer. The editor is downloaded: see the setups below for which version.
  */
-export async function startEditor(workspace: string): Promise<Editor> {
+export async function startEditor(workspace: string, options: StartOptions = {}): Promise<Editor> {
 	const setup = SETUPS[EDITOR_KIND];
 	// The real path: on macOS the temporary folder is behind a symlink, and
 	// Theia doesn't see changes to its keymaps under one.
@@ -90,25 +104,21 @@ export async function startEditor(workspace: string): Promise<Editor> {
 	setUserDataDir(launch.dataDir);
 	const relayFile = relayFilePath();
 
-	const job = { command: launch.command, args: launch.args, relayFile };
-	const relay = spawn(process.execPath, [path.join(ROOT, "dist", "cdp-relay.js"), JSON.stringify(job)], {
-		stdio: ["ignore", "ignore", "inherit"],
-		env: { ...process.env, ...launch.env },
-	});
-	const relayExited = new Promise<void>((resolve) => relay.once("exit", () => resolve()));
+	const relay = options.launcher
+		? await startThroughLauncher(launch, path.join(home, "job.json"), relayFile, workspace)
+		: startRelay(launch, relayFile);
 	// A test runner that dies mid-way (a timed-out hook) would leave the editor behind.
-	const killRelay = () => relay.kill("SIGTERM");
-	process.once("exit", killRelay);
+	process.once("exit", relay.kill);
 	let client: RelayClient | undefined;
 	const stop = async () => {
 		// Browser.close quits the editor; the relay sees it exit, cleans up and
 		// exits too. If that doesn't happen, the relay is killed, which closes
 		// the pipe under the editor.
 		await client?.send("Browser.close").catch(() => {});
-		const killer = setTimeout(killRelay, 10_000);
-		await relayExited;
+		const killer = setTimeout(relay.kill, 10_000);
+		await relay.exited;
 		clearTimeout(killer);
-		process.off("exit", killRelay);
+		process.off("exit", relay.kill);
 		client?.close();
 		// The editor may still be writing its profile for a moment after the kill path.
 		fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
@@ -123,12 +133,13 @@ export async function startEditor(workspace: string): Promise<Editor> {
 		// connectToRelay fails until the relay has written its file in full.
 		client = await Promise.race([
 			until(() => connectToRelay(), "the relay to start"),
-			relayExited.then(() => {
+			relay.exited.then(() => {
 				throw new Error(`the relay exited before it answered${relayLog()}`);
 			}),
 		]);
 		const sessionId = await attachToWorkbench(client, setup.isWorkbench);
 		const editor = makeEditor(client, sessionId, launch, stop);
+		if (relay.runLauncher) editor.runLauncher = relay.runLauncher;
 		await setup.ready(editor);
 		return editor;
 	} catch (error) {
@@ -136,6 +147,88 @@ export async function startEditor(workspace: string): Promise<Editor> {
 		await stop();
 		throw log ? new Error(`${error instanceof Error ? error.message : String(error)}${log}`, { cause: error }) : error;
 	}
+}
+
+/** The relay that holds the editor's pipe, as the test sees it. */
+interface RelayProcess {
+	/** Resolves once the relay has exited, which it does when the editor quits. */
+	exited: Promise<void>;
+	/** Stops the relay, which closes the pipe and the editor with it. */
+	kill: () => void;
+	runLauncher?: (args: string[]) => Promise<LauncherRun>;
+}
+
+/** Starts the relay in its start-now mode, as the test's own child. */
+function startRelay(launch: Launch, relayFile: string): RelayProcess {
+	const job = { command: launch.command, args: launch.args, relayFile };
+	const relay = spawn(process.execPath, [RELAY, JSON.stringify(job)], {
+		stdio: ["ignore", "ignore", "inherit"],
+		env: { ...process.env, ...launch.env },
+	});
+	return {
+		exited: new Promise((resolve) => relay.once("exit", () => resolve())),
+		kill: () => relay.kill("SIGTERM"),
+	};
+}
+
+/**
+ * Starts the editor as beans-code does: writes the job file the extension
+ * would install, and runs the relay's launch mode with the workspace as the
+ * user's argument. That relay is detached and its pid unknown, so the test
+ * learns it has exited from its relay file, which it removes on the way out.
+ */
+async function startThroughLauncher(
+	launch: Launch,
+	jobFile: string,
+	relayFile: string,
+	workspace: string,
+): Promise<RelayProcess> {
+	const args = launch.args.filter((arg) => arg !== workspace);
+	writeJson(jobFile, { command: launch.command, args, relayFile, appName: "VS Code" });
+	const run = await runLauncherMode(jobFile, [workspace], launch.env);
+	if (run.code !== 0) throw new Error(`beans-code exited with ${run.code}: ${run.stderr}`);
+	// Later runs get the job an installed beans-code has, which names the
+	// profile but not this checkout: given --extensionDevelopmentPath again, a
+	// running VS Code reloads its development window instead of opening the
+	// file in it. Linux CI still needs the sandbox switches to start at all.
+	const userJobFile = path.join(path.dirname(jobFile), "user-job.json");
+	const profileArgs = args.filter(
+		(arg) => arg === "--remote-debugging-pipe" || arg.startsWith("--user-data-dir=") || arg.endsWith("-sandbox"),
+	);
+	writeJson(userJobFile, { command: launch.command, args: profileArgs, relayFile, appName: "VS Code" });
+	const runLauncher = (userArgs: string[]) => runLauncherMode(userJobFile, userArgs, launch.env);
+	let killed = false;
+	return {
+		exited: relayFileGone(relayFile, () => killed),
+		// With no pid to signal, Browser.close is the only way to stop it, so
+		// this only stops waiting for it.
+		kill: () => {
+			killed = true;
+		},
+		runLauncher,
+	};
+}
+
+/** Resolves once the relay file has been written and removed again, or stopped() is true. */
+async function relayFileGone(relayFile: string, stopped: () => boolean): Promise<void> {
+	let seen = false;
+	for (;;) {
+		const exists = fs.existsSync(relayFile);
+		seen ||= exists;
+		if ((seen && !exists) || stopped()) return;
+		await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+	}
+}
+
+function runLauncherMode(jobFile: string, args: string[], env: Record<string, string> = {}): Promise<LauncherRun> {
+	const launcher = spawn(process.execPath, [RELAY, "--launch", jobFile, ...args], {
+		stdio: ["ignore", "ignore", "pipe"],
+		env: { ...process.env, ...env },
+	});
+	let stderr = "";
+	launcher.stderr.setEncoding("utf8");
+	launcher.stderr.on("data", (chunk: string) => (stderr += chunk));
+	return new Promise((resolve) => launcher.once("exit", (code) => resolve({ code, stderr })));
 }
 
 /** How to start one editor, find its window and know Beans is running in it. */

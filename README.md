@@ -6,7 +6,7 @@ Beans puts letter hints on every row of the VS Code sidebars (Explorer, Search, 
 
 Beyond clicking, you can right-click a row, scroll a document or a list, resize the sidebars and the panel, and act on files and folders by hint: "bean open bat and cap", "bean move harp past ink to drum", "bean stage air". Wherever a hint goes, "this" stands for the selected rows, so you don't have to find a letter: "bean split this", "downer this".
 
-I use Beans every day on macOS; Windows and Linux should work but I haven't tried them.
+I use Beans every day on macOS, and people use it on Windows and Linux too.
 
 ## Requirements
 
@@ -27,7 +27,13 @@ I use Beans every day on macOS; Windows and Linux should work but I haven't trie
 
 3. Run **Beans: Relaunch with hints** from the Command Palette, or click **Relaunch with hints** in the warning Beans shows when it can't reach VS Code. VS Code quits and starts again, and the hints appear.
 
-Run **Relaunch with hints** again each time you start VS Code another way, such as from the Dock. VS Code only opens the debug pipe Beans needs for the process that starts it, and its `argv.json` can't set the flag.
+Run **Relaunch with hints** again each time you start VS Code another way, such as from the Dock, or start it from a terminal with `beans-code` (below). VS Code only opens the debug pipe Beans needs for the process that starts it, and its `argv.json` can't set the flag.
+
+### Start VS Code with hints from a terminal
+
+Run **Beans: Install 'beans-code' command in PATH** once, then type `beans-code` in a terminal where you'd type `code`: `beans-code .` opens the current folder in VS Code with hints. It takes the files and folders `code` takes, and the flags VS Code itself reads, such as `--new-window`, `--goto` and `--diff`. The ones only the `code` command handles, such as `--wait`, `--version` and `--install-extension`, it refuses, so use `code` for those, and as git's editor. On macOS and Linux the command goes in `~/.local/bin`, and Beans tells you if that folder isn't in your PATH yet. On Windows it goes in a folder of Beans's own, as a batch file and as a script for Git Bash, and Beans adds that folder to your PATH: open a terminal outside VS Code, or restart VS Code, before you use it.
+
+If VS Code is already running with hints, `beans-code` opens what you named there, as `code` does. If it's running without hints, it opens there too, and `beans-code` tells you to run **Relaunch with hints** in it. On macOS and Linux there's one `beans-code` per computer: installing it from VS Code Insiders or VSCodium replaces the one from VS Code, and only the editor that installed it last can remove it. **Beans: Remove 'beans-code' command from PATH** takes it away. It doesn't work with Snap or Flatpak installs, or in Theia.
 
 ## What Beans does to VS Code
 
@@ -35,13 +41,13 @@ Extensions can't touch VS Code's interface, so Beans works around that. I want y
 
 - **It drives the workbench through VS Code's debug pipe.** VS Code is built on Chromium, which can be started with a private debug pipe (`--remote-debugging-pipe`). Through it, Beans runs its hint script and styles in each VS Code window, using the Chrome DevTools Protocol. It doesn't change any file inside VS Code, so the app's signature and updates stay intact.
 - **Relaunch quits and restarts VS Code.** **Beans: Relaunch with hints** quits VS Code the normal way and starts it again. Unsaved changes come back from the backups VS Code keeps while you edit (tested on macOS); if `files.hotExit` is `"off"`, VS Code asks you to save them first.
-- **A small relay process runs alongside VS Code.** Relaunch starts a detached Node process (run by VS Code's own Electron) that waits for VS Code to quit, starts it again with the debug pipe, and holds the pipe for as long as VS Code runs. It exits when VS Code does. If it's stopped first, VS Code closes too, because the pipe closes, so an error inside the relay is written to `beans-relay.log` in VS Code's user data folder and the relay carries on. If you cancel the quit, it gives up after two minutes, or sooner when you run Relaunch again, which replaces it.
+- **A small relay process runs alongside VS Code.** Relaunch starts a detached Node process (run by VS Code's own Electron) that waits for VS Code to quit, starts it again with the debug pipe, and holds the pipe for as long as VS Code runs. It exits when VS Code does. If it's stopped first, VS Code closes too, because the pipe closes, so an error inside the relay is written to `beans-relay.log` in VS Code's user data folder and the relay carries on. If you cancel the quit, it gives up after two minutes, or sooner when you run Relaunch again, which replaces it. `beans-code` starts the same relay, from a copy Beans keeps in its storage folder, and the relay starts VS Code at once. A relay keeps running through a Beans update until VS Code quits; if the new Beans can't talk to it, Beans says so and offers to relaunch.
 - **A hidden status bar item carries requests.** When Talon runs a Beans command, the extension writes the request into a status bar item that Beans' styles hide, and the hint script in the page watches its text. Each window has its own status bar, so a request only reaches the focused window.
 - **Only you can reach the relay.** VS Code opens no network port. The relay listens on a local socket in a new folder only your user account can open (a named pipe on Windows), and drops any connection that doesn't first send a random token. It writes the socket's address and the token to `beans-relay.json` in VS Code's user data folder, readable only by you, and removes it when VS Code exits. So other user accounts and sandboxed apps can't connect. Programs running as you could, but they could already control VS Code in other ways, such as by editing an installed extension.
 
 ### Platforms and editors
 
-Beans is tested on macOS with VS Code. Windows and Linux, and forks of VS Code such as VSCodium, should work but haven't been tried. Snap and Flatpak installs on Linux may not restart with **Relaunch with hints**. Forks that change VS Code's interface can rename the CSS classes Beans relies on (listed in `src/page/selectors.ts`), which hides hints in those views.
+Beans is tested on macOS with VS Code, and people use it on Windows and Linux. Forks of VS Code such as VSCodium should work but haven't been tried. Snap and Flatpak installs on Linux may not restart with **Relaunch with hints**. Forks that change VS Code's interface can rename the CSS classes Beans relies on (listed in `src/page/selectors.ts`), which hides hints in those views.
 
 Beans also works in the Eclipse Theia IDE desktop app, tested on macOS with Theia IDE 1.76. Theia only borrows VS Code's extension API: its sidebars are its own, so Beans has a second set of class names for them, in the same `src/page/selectors.ts`. Relaunch closes Theia's window, which quits it, and the relay file goes in Theia's configuration folder (`~/.theia-ide`). Most commands work as they do in VS Code. Moving files goes through VS Code's file API rather than the Explorer's cut and paste, so Theia can't undo it. Resizing, expanding more than one level, collapsing a file's folder and tab hints don't work in Theia yet, and Beans says so when you ask. Theia in a browser can't work, since there's no debug pipe to reach. The integration test runs in Theia too, on every pull request against Theia IDE 1.76.1 and weekly against the newest release, so a Theia release that breaks hints is noticed.
 
@@ -56,6 +62,7 @@ The Talon commands are in [`beans-talon/`](beans-talon), mirrored to the [beans-
 - **Slot** (`beans.slot`, takes a tab's letters): "slot <letters>" switches to the editor tab with those letters. See [Tab hints](#tab-hints).
 - **Inject** (`beans.inject`) runs the hint script again in every window. Beans also runs it when a command reaches a window that doesn't have the script, and asks you to say the command again.
 - **Relaunch** (`beans.relaunch`) quits VS Code and starts it again with the debug pipe, held by `cdp-relay.js`. The relay gives up after two minutes if the quit is canceled, and is replaced by the next Relaunch.
+- **Install beans-code** (`beans.installLauncher`) and **Remove beans-code** (`beans.removeLauncher`) put the `beans-code` command on your PATH and take it away. See [Start VS Code with hints from a terminal](#start-vs-code-with-hints-from-a-terminal).
 
 ### "this"
 

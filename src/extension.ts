@@ -3,9 +3,10 @@ import path from "node:path";
 import * as vscode from "vscode";
 import { currentEditor, editorOf, setEditor } from "./editor";
 import { callPage, injectAll, type PageFiles } from "./inject";
+import { installLauncher, refreshLauncher, removeLauncher } from "./launcher";
 import { createOutput, log } from "./output";
 import { userDataDir } from "./paths";
-import { relaunch, reportError, setDevelopment } from "./relaunch";
+import { relaunch, reportError, setDevelopment, warnIfRelayOutdated } from "./relaunch";
 import { setUserDataDir } from "./relay-connection";
 import {
 	hintFrom,
@@ -42,6 +43,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	};
 	const channel = createChannel();
 	context.subscriptions.push(channel);
+	const isDevelopment = context.extensionMode === vscode.ExtensionMode.Development;
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand("beans.pick", (letters: unknown) => {
@@ -64,6 +66,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			inject(page, channel, { quiet: isRecord(options) && options.quiet === true }),
 		),
 		vscode.commands.registerCommand("beans.relaunch", relaunch),
+		vscode.commands.registerCommand("beans.installLauncher", () => installLauncher(context, isDevelopment)),
+		vscode.commands.registerCommand("beans.removeLauncher", () => removeLauncher(context)),
 		vscode.commands.registerCommand("beans.slot", slot),
 		// A changed setting reaches the windows through a fresh injection.
 		vscode.workspace.onDidChangeConfiguration((event) => {
@@ -75,11 +79,12 @@ export function activate(context: vscode.ExtensionContext): void {
 	);
 
 	registerTargetCommands(context);
-	const isDevelopment = context.extensionMode === vscode.ExtensionMode.Development;
 	setDevelopment(isDevelopment);
 	if (isDevelopment) watchPageFiles(page, channel, context);
 
 	void inject(page, channel, { quiet: true });
+	void refreshLauncher(context, isDevelopment);
+	void warnIfRelayOutdated();
 }
 
 /**
