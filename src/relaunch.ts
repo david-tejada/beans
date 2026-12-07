@@ -3,9 +3,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { currentEditor } from "./editor";
+import { editorFreeEnv } from "./editor-env";
 import { NotInjectedError, PageError } from "./inject";
 import { log, logError } from "./output";
-import { getUserDataDir, relayFilePath } from "./relay-connection";
+import { getUserDataDir, relayFilePath, runningRelayIsOutdated } from "./relay-connection";
 import { DETACH } from "./relay-protocol";
 import type { RelayJob } from "./cdp-relay";
 import type { Editor } from "./shared/types";
@@ -77,7 +78,7 @@ const QUIT_COMMANDS: Record<Editor, string> = { vscode: "workbench.action.quit",
  * What the relay needs to start the editor again: the main process to wait
  * for, the program, and its flags.
  */
-async function relayJob(editor: Editor): Promise<RelayJob> {
+export async function relayJob(editor: Editor): Promise<RelayJob> {
 	// The main process is the one that has to exit before the editor can
 	// start again with new flags. VS Code's extension host is its child.
 	// Theia's plugin host is a child of its backend, a child of the main
@@ -131,7 +132,7 @@ async function startRelay(job: RelayJob): Promise<number> {
 	// process.execPath is the editor's own Electron, which runs plain Node
 	// with ELECTRON_RUN_AS_NODE, as it does for language servers.
 	const { stdout } = await run(process.execPath, [path.join(__dirname, "cdp-relay.js"), JSON.stringify(job), DETACH], {
-		env: { ...editorFreeEnv(), ELECTRON_RUN_AS_NODE: "1" },
+		env: { ...editorFreeEnv(process.env), ELECTRON_RUN_AS_NODE: "1" },
 		timeout: 10_000,
 	});
 	const pid = Number(stdout);
@@ -161,25 +162,19 @@ async function editorProgram(pid: number): Promise<string> {
 }
 
 /**
- * This process's environment without the variables the editor sets for its
- * child processes. Inherited, they'd make the new editor run as plain Node or
- * try to join the old instance, and NODE_CHANNEL_FD, which Theia's plugin
- * host has, would make the relay look for an IPC channel it doesn't have.
+ * Offers to relaunch when the relay holding the pipe is from a Beans that
+ * speaks another protocol: a relay outlives a Beans update until the editor
+ * restarts, beans-code's copy until the editor starts after the update.
+ * activate() calls it.
  */
-function editorFreeEnv(): NodeJS.ProcessEnv {
-	return Object.fromEntries(
-		Object.entries(process.env).filter(
-			// VSCODE_PORTABLE is the user's own: it points portable installs at their data folder.
-			([name]) =>
-				name === "VSCODE_PORTABLE" ||
-				!(
-					name.startsWith("VSCODE_") ||
-					name.startsWith("ELECTRON_") ||
-					name.startsWith("NODE_CHANNEL_") ||
-					name === "THEIA_PARENT_PID"
-				),
-		),
+export async function warnIfRelayOutdated(): Promise<void> {
+	if (isDevelopment || !runningRelayIsOutdated()) return;
+	log("the relay is from a Beans with another protocol");
+	const choice = await vscode.window.showWarningMessage(
+		`Beans was updated, and the relay holding ${vscode.env.appName}'s debug pipe is from the older version, so hints may not work. Relaunch with hints to start the new one.`,
+		"Relaunch with hints",
 	);
+	if (choice) await relaunch();
 }
 
 /**

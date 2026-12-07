@@ -14,14 +14,33 @@ export interface CdpMessage {
 	error?: { message: string };
 }
 
+/**
+ * The version of how the relay and Beans talk. Bump it with any change one
+ * side can't understand from the other: a relay keeps running through a Beans
+ * update until the editor restarts, so the two can differ (relayIsOutdated).
+ */
+export const RELAY_PROTOCOL = 1;
+
 /** What the relay writes for its clients: where to connect and what to say first. */
 export interface RelayAddress {
 	address: string;
 	token: string;
+	/** The relay's RELAY_PROTOCOL. Relays before Beans 0.5 don't write it, and speak version 1. */
+	protocol?: number;
 }
 
 export function isRelayAddress(value: unknown): value is RelayAddress {
-	return isRecord(value) && typeof value.address === "string" && typeof value.token === "string";
+	return (
+		isRecord(value) &&
+		typeof value.address === "string" &&
+		typeof value.token === "string" &&
+		(value.protocol === undefined || typeof value.protocol === "number")
+	);
+}
+
+/** Whether the relay that wrote contents speaks another protocol than this Beans. */
+export function relayIsOutdated(contents: RelayAddress): boolean {
+	return (contents.protocol ?? 1) !== RELAY_PROTOCOL;
 }
 
 /** Frames a message for the pipe or a socket. */
@@ -64,3 +83,6 @@ export function isToken(text: string, token: string): boolean {
 
 /** The flag relaunch.ts passes so the relay starts its real copy under no parent (cdp-relay.ts). */
 export const DETACH = "--detach";
+
+/** The flag beans-code passes so the relay starts the editor from a terminal, with a job file (cdp-relay.ts). */
+export const LAUNCH = "--launch";

@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { frame, isRelayAddress, parseMessage, readMessages, type RelayAddress } from "./relay-protocol";
+import {
+	frame,
+	isRelayAddress,
+	parseMessage,
+	readMessages,
+	relayIsOutdated,
+	type RelayAddress,
+} from "./relay-protocol";
 
 const COMMAND_TIMEOUT_MS = 10_000;
 
@@ -30,6 +37,15 @@ export function getUserDataDir(): string {
 /** Where the relay writes { address, token }, readable only by this user. */
 export function relayFilePath(): string {
 	return path.join(getUserDataDir(), "beans-relay.json");
+}
+
+/** Whether the relay holding the pipe speaks another protocol than this Beans; false if there's no relay file. */
+export function runningRelayIsOutdated(): boolean {
+	try {
+		return relayIsOutdated(readRelayFile(relayFilePath()));
+	} catch {
+		return false;
+	}
 }
 
 /** Connects to the relay that holds the editor's debug pipe (cdp-relay.ts). */
