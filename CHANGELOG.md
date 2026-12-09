@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - In a fork of VS Code, the terminal command is named after the fork's own: `beans-codium` in VSCodium, `beans-code-insiders` in VS Code Insiders, `beans-cursor` in Cursor. VS Code keeps `beans-code`. Each editor gets its own, so installing from one no longer replaces another's. A `beans-code` installed from a fork moves to the fork's name the next time the fork starts.
 - The commands are now called "Beans: Install terminal command in PATH" and "Beans: Remove terminal command from PATH".
 
