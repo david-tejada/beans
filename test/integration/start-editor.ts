@@ -184,7 +184,14 @@ async function startThroughLauncher(
 	workspace: string,
 ): Promise<RelayProcess> {
 	const args = launch.args.filter((arg) => arg !== workspace);
-	writeJson(jobFile, { command: launch.command, args, relayFile, appName: "VS Code" });
+	writeJson(jobFile, {
+		command: launch.command,
+		args,
+		relayFile,
+		appName: "VS Code",
+		launcherName: "beans-code",
+		editorCommand: "code",
+	});
 	const run = await runLauncherMode(jobFile, [workspace], launch.env);
 	if (run.code !== 0) throw new Error(`beans-code exited with ${run.code}: ${run.stderr}`);
 	// Later runs get the job an installed beans-code has, which names the
@@ -195,7 +202,14 @@ async function startThroughLauncher(
 	const profileArgs = args.filter(
 		(arg) => arg === "--remote-debugging-pipe" || arg.startsWith("--user-data-dir=") || arg.endsWith("-sandbox"),
 	);
-	writeJson(userJobFile, { command: launch.command, args: profileArgs, relayFile, appName: "VS Code" });
+	writeJson(userJobFile, {
+		command: launch.command,
+		args: profileArgs,
+		relayFile,
+		appName: "VS Code",
+		launcherName: "beans-code",
+		editorCommand: "code",
+	});
 	const runLauncher = (userArgs: string[]) => runLauncherMode(userJobFile, userArgs, launch.env);
 	let killed = false;
 	return {

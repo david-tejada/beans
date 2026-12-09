@@ -2,6 +2,9 @@ import { describe, expect, test } from "vite-plus/test";
 import { cliOnlyArg } from "../src/launch-args";
 import {
 	cmdScript,
+	editorCommand,
+	launcherNameFor,
+	refreshPlan,
 	pathHasFolder,
 	posixScript,
 	scriptRunsJob,
@@ -19,7 +22,7 @@ describe("posixScript", () => {
 		});
 		expect(script.split("\n")).toEqual([
 			"#!/bin/sh",
-			`# Written by Beans: starts the editor with hints. "Beans: Remove 'beans-code' command from PATH" removes it.`,
+			`# Written by Beans: starts the editor with hints. "Beans: Remove terminal command from PATH" removes it.`,
 			"ELECTRON_RUN_AS_NODE=1 exec '/Applications/Visual Studio Code.app/Contents/MacOS/Code' " +
 				String.raw`'/Users/o'\''neil/Library/Application Support/Code/User/globalStorage/david-tejada.beans/launcher/cdp-relay.js' ` +
 				String.raw`--launch '/Users/o'\''neil/job.json' "$@"`,
@@ -37,7 +40,7 @@ describe("cmdScript", () => {
 		});
 		expect(script.split("\r\n")).toEqual([
 			"@echo off",
-			`rem Written by Beans: starts the editor with hints. "Beans: Remove 'beans-code' command from PATH" removes it.`,
+			`rem Written by Beans: starts the editor with hints. "Beans: Remove terminal command from PATH" removes it.`,
 			"setlocal",
 			"set ELECTRON_RUN_AS_NODE=1",
 			String.raw`"C:\Users\Ana\AppData\Local\Programs\Microsoft VS Code\Code.exe" ` +
@@ -116,5 +119,76 @@ describe("cliOnlyArg", () => {
 	test("lets through what the editor reads itself", () => {
 		expect(cliOnlyArg([".", "--new-window", "--goto", "src/a.ts:3", "--diff", "a", "b"])).toBeUndefined();
 		expect(cliOnlyArg([])).toBeUndefined();
+	});
+});
+
+describe("editorCommand", () => {
+	test("is the editor's applicationName from product.json", () => {
+		expect(editorCommand("code", "vscode")).toBe("code");
+		expect(editorCommand("code-insiders", "vscode-insiders")).toBe("code-insiders");
+		expect(editorCommand("codium", "vscodium")).toBe("codium");
+	});
+
+	test("falls back to the URL scheme, with VS Code's mapped to its command", () => {
+		expect(editorCommand(undefined, "vscode")).toBe("code");
+		expect(editorCommand(undefined, "vscode-insiders")).toBe("code-insiders");
+		expect(editorCommand(undefined, "cursor")).toBe("cursor");
+		expect(editorCommand("My Editor", "vscodium")).toBe("vscodium");
+		expect(editorCommand("-rf", "cursor")).toBe("cursor");
+	});
+
+	test("is undefined when neither makes a command name, and the command is beans-editor", () => {
+		expect(editorCommand(42, "my scheme")).toBeUndefined();
+		expect(launcherNameFor(undefined)).toBe("beans-editor");
+		expect(launcherNameFor("codium")).toBe("beans-codium");
+	});
+});
+
+describe("refreshPlan", () => {
+	test("moves a 0.5.0 beans-code that runs this editor to its own name, and says so", () => {
+		expect(refreshPlan(["missing"], ["this editor"])).toEqual({
+			write: true,
+			removeLegacy: true,
+			notice: "renamed",
+			replacesOther: false,
+		});
+	});
+
+	test("takes the place of another editor's same-named script to move, and says so", () => {
+		expect(refreshPlan(["other editor"], ["this editor"])).toEqual({
+			write: true,
+			removeLegacy: true,
+			notice: "renamed",
+			replacesOther: true,
+		});
+	});
+
+	test("writes a missing script again, as when another editor took over beans-code first", () => {
+		expect(refreshPlan(["missing"], ["other editor"])).toEqual({
+			write: true,
+			removeLegacy: false,
+			notice: "restored",
+			replacesOther: false,
+		});
+		// On Windows one of the two scripts can be missing.
+		expect(refreshPlan(["this editor", "missing"], null)).toEqual({
+			write: true,
+			removeLegacy: false,
+			notice: "restored",
+			replacesOther: false,
+		});
+	});
+
+	test("leaves things as they are when the scripts are this editor's", () => {
+		const nothing = { write: false, removeLegacy: false, notice: null, replacesOther: false };
+		expect(refreshPlan(["this editor"], null)).toEqual(nothing);
+		expect(refreshPlan(["this editor"], ["other editor"])).toEqual(nothing);
+	});
+
+	test("leaves another editor's script, and a file Beans didn't write, alone", () => {
+		const nothing = { write: false, removeLegacy: false, notice: null, replacesOther: false };
+		expect(refreshPlan(["other editor"], null)).toEqual(nothing);
+		expect(refreshPlan(["other editor"], ["missing"])).toEqual(nothing);
+		expect(refreshPlan(["not Beans"], ["this editor"])).toEqual(nothing);
 	});
 });

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In a fork of VS Code, the terminal command is named after the fork's own: `beans-codium` in VSCodium, `beans-code-insiders` in VS Code Insiders, `beans-cursor` in Cursor. VS Code keeps `beans-code`. Each editor gets its own, so installing from one no longer replaces another's. A `beans-code` installed from a fork moves to the fork's name the next time the fork starts.
+- The commands are now called "Beans: Install terminal command in PATH" and "Beans: Remove terminal command from PATH".
+
 ## 0.5.0
 
 - `beans-code` starts VS Code with hints from a terminal, in place of `code`: `beans-code .` opens the current folder. Run "Beans: Install 'beans-code' command in PATH" once to get it. If VS Code is already running with hints, it opens what you named there. Use `code` for `--wait` and the other flags only the `code` command handles: `beans-code` refuses them.

@@ -60,11 +60,11 @@
 			},
 			{
 				"command": "beans.installLauncher",
-				"title": "Beans: Install 'beans-code' command in PATH"
+				"title": "Beans: Install terminal command in PATH"
 			},
 			{
 				"command": "beans.removeLauncher",
-				"title": "Beans: Remove 'beans-code' command from PATH"
+				"title": "Beans: Remove terminal command from PATH"
 			}
 		],
 		"configuration": {
