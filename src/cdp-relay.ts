@@ -35,12 +35,16 @@ export interface RelayJob {
 	relayFile: string;
 }
 
-/** What beans-code's job file holds (launcher.ts writes it): a job without pid, and the editor's name for messages. */
+/** What the terminal command's job file holds (launcher.ts writes it): a job without pid, and names for messages. */
 export interface LaunchJob {
 	command: string;
 	args: string[];
 	relayFile: string;
 	appName: string;
+	/** The terminal command that runs this job, such as beans-codium. */
+	launcherName: string;
+	/** The editor's own terminal command, such as codium, for what only it can do; "" when there's no telling. */
+	editorCommand: string;
 }
 
 const PIPE_FLAG = "--remote-debugging-pipe";
@@ -90,7 +94,9 @@ async function launch(jobFile: string, userArgs: string[]): Promise<void> {
 	const cliOnly = cliOnlyArg(userArgs);
 	if (cliOnly !== undefined) {
 		throw new Error(
-			`Beans can't pass ${cliOnly} to ${job.appName}: only the code command handles it. Use code for that.`,
+			job.editorCommand === ""
+				? `Beans can't pass ${cliOnly} to ${job.appName}: only its own command-line tool handles it. Use that for this.`
+				: `Beans can't pass ${cliOnly} to ${job.appName}: only the ${job.editorCommand} command handles it. Use ${job.editorCommand} for that.`,
 		);
 	}
 	const env = editorFreeEnv(process.env);
@@ -120,7 +126,7 @@ async function launch(jobFile: string, userArgs: string[]): Promise<void> {
 		);
 	}
 	throw new Error(
-		`Beans found ${job.appName} already running without hints, so it opened there. Run "Beans: Relaunch with hints" in it, or quit it and run beans-code again.`,
+		`Beans found ${job.appName} already running without hints, so it opened there. Run "Beans: Relaunch with hints" in it, or quit it and run ${job.launcherName} again.`,
 	);
 }
 
@@ -129,10 +135,12 @@ function readLaunchJob(jobFile: string): LaunchJob {
 	try {
 		value = JSON.parse(fs.readFileSync(jobFile, "utf8"));
 	} catch {
-		throw new Error(`Beans can't read ${jobFile}. Run "Beans: Install 'beans-code' command in PATH" in VS Code again.`);
+		throw new Error(`Beans can't read ${jobFile}. Run "Beans: Install terminal command in PATH" in the editor again.`);
 	}
 	if (!isLaunchJob(value)) {
-		throw new Error(`Beans can't make sense of ${jobFile}. Run "Beans: Install 'beans-code' command in PATH" again.`);
+		throw new Error(
+			`Beans can't make sense of ${jobFile}. Run "Beans: Install terminal command in PATH" in the editor again.`,
+		);
 	}
 	return value;
 }
@@ -144,7 +152,9 @@ function isLaunchJob(value: unknown): value is LaunchJob {
 		Array.isArray(value.args) &&
 		value.args.every((arg) => typeof arg === "string") &&
 		typeof value.relayFile === "string" &&
-		typeof value.appName === "string"
+		typeof value.appName === "string" &&
+		typeof value.launcherName === "string" &&
+		typeof value.editorCommand === "string"
 	);
 }
 

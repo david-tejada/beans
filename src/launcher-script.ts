@@ -1,7 +1,69 @@
 import { LAUNCH } from "./relay-protocol";
 
-// The text of the beans-code script that launcher.ts installs, and the PATH
-// edits that put it within reach of a terminal.
+// The name and text of the terminal command that launcher.ts installs, and
+// the PATH edits that put it within reach of a terminal.
+
+/** The name Beans 0.5.0 gave the command in every editor. */
+export const LEGACY_LAUNCHER = "beans-code";
+
+/**
+ * The editor's own terminal command, such as "code" or "codium", which the
+ * Beans command is named after (beans-code, beans-codium), or undefined when
+ * there's no telling. applicationName is from the editor's product.json, and
+ * is used when it's a plain command name; otherwise the URL scheme stands
+ * in, with VS Code's mapped to its command.
+ */
+export function editorCommand(applicationName: unknown, uriScheme: string): string | undefined {
+	if (typeof applicationName === "string" && isCommandName(applicationName)) return applicationName;
+	const fromScheme = SCHEME_COMMANDS[uriScheme] ?? uriScheme;
+	return isCommandName(fromScheme) ? fromScheme : undefined;
+}
+
+/** The name of the command Beans installs for an editor whose own command is editor. */
+export function launcherNameFor(editor: string | undefined): string {
+	return `beans-${editor ?? "editor"}`;
+}
+
+const SCHEME_COMMANDS: Record<string, string> = { vscode: "code", "vscode-insiders": "code-insiders" };
+
+// What can safely be a file name on every system and typed in any shell.
+function isCommandName(name: string): boolean {
+	return /^[a-z0-9][a-z0-9._-]*$/i.test(name);
+}
+
+/** Who wrote a script: Beans here, Beans in another editor (another job file), someone else, or nobody. */
+export type ScriptOwner = "this editor" | "other editor" | "not Beans" | "missing";
+
+/** What to do about an installed command's scripts when the editor starts (refreshPlan). */
+export interface RefreshPlan {
+	/** Write the scripts under the editor's own name. */
+	write: boolean;
+	/** Remove the scripts under the 0.5.0 name that run this editor. */
+	removeLegacy: boolean;
+	/** What to tell the user, who has something new to know. */
+	notice: "renamed" | "restored" | null;
+	/** Writing takes the place of another editor's script of the same name. */
+	replacesOther: boolean;
+}
+
+/**
+ * What to do when the editor starts with its command installed, given who
+ * wrote each script under its own name (own) and under the 0.5.0 name
+ * (legacy, null when the names are the same). A beans-code that runs this
+ * editor moves to its own name. A script that's missing is written again,
+ * since the user installed the command and nothing removed it: a beans-code
+ * another editor took over before this one could move it, for one. Another
+ * editor's script stays, except where a move needs its place; a file Beans
+ * didn't write always stays.
+ */
+export function refreshPlan(own: ScriptOwner[], legacy: ScriptOwner[] | null): RefreshPlan {
+	const nothing: RefreshPlan = { write: false, removeLegacy: false, notice: null, replacesOther: false };
+	if (own.includes("not Beans")) return nothing;
+	const replacesOther = own.includes("other editor");
+	if (legacy?.includes("this editor")) return { write: true, removeLegacy: true, notice: "renamed", replacesOther };
+	if (replacesOther || !own.includes("missing")) return nothing;
+	return { write: true, removeLegacy: false, notice: "restored", replacesOther: false };
+}
 
 /** Where the script gets its paths: the editor's main program, which runs the relay as Node, as `code` does. */
 export interface LauncherPaths {
@@ -17,7 +79,7 @@ export const SCRIPT_MARKER = "Written by Beans";
 export function posixScript({ program, relay, jobFile }: LauncherPaths): string {
 	return [
 		"#!/bin/sh",
-		`# ${SCRIPT_MARKER}: starts the editor with hints. "Beans: Remove 'beans-code' command from PATH" removes it.`,
+		`# ${SCRIPT_MARKER}: starts the editor with hints. "Beans: Remove terminal command from PATH" removes it.`,
 		`ELECTRON_RUN_AS_NODE=1 exec ${shQuote(program)} ${shQuote(relay)} ${LAUNCH} ${shQuote(jobFile)} "$@"`,
 		"",
 	].join("\n");
@@ -33,7 +95,7 @@ function shQuote(text: string): string {
 export function cmdScript({ program, relay, jobFile }: LauncherPaths): string {
 	return [
 		"@echo off",
-		`rem ${SCRIPT_MARKER}: starts the editor with hints. "Beans: Remove 'beans-code' command from PATH" removes it.`,
+		`rem ${SCRIPT_MARKER}: starts the editor with hints. "Beans: Remove terminal command from PATH" removes it.`,
 		// setlocal keeps the variable out of the terminal that runs the script.
 		"setlocal",
 		"set ELECTRON_RUN_AS_NODE=1",

@@ -31,9 +31,11 @@ Run **Relaunch with hints** again each time you start VS Code another way, such 
 
 ### Start VS Code with hints from a terminal
 
-Run **Beans: Install 'beans-code' command in PATH** once, then type `beans-code` in a terminal where you'd type `code`: `beans-code .` opens the current folder in VS Code with hints. It takes the files and folders `code` takes, and the flags VS Code itself reads, such as `--new-window`, `--goto` and `--diff`. The ones only the `code` command handles, such as `--wait`, `--version` and `--install-extension`, it refuses, so use `code` for those, and as git's editor. On macOS and Linux the command goes in `~/.local/bin`, and Beans tells you if that folder isn't in your PATH yet. On Windows it goes in a folder of Beans's own, as a batch file and as a script for Git Bash, and Beans adds that folder to your PATH: open a terminal outside VS Code, or restart VS Code, before you use it.
+Run **Beans: Install terminal command in PATH** once, then type `beans-code` in a terminal where you'd type `code`: `beans-code .` opens the current folder in VS Code with hints. It takes the files and folders `code` takes, and the flags VS Code itself reads, such as `--new-window`, `--goto` and `--diff`. The ones only the `code` command handles, such as `--wait`, `--version` and `--install-extension`, it refuses, so use `code` for those, and as git's editor. On macOS and Linux the command goes in `~/.local/bin`, and Beans tells you if that folder isn't in your PATH yet. On Windows it goes in a folder of Beans's own, as a batch file and as a script for Git Bash, and Beans adds that folder to your PATH: open a terminal outside VS Code, or restart VS Code, before you use it.
 
-If VS Code is already running with hints, `beans-code` opens what you named there, as `code` does. If it's running without hints, it opens there too, and `beans-code` tells you to run **Relaunch with hints** in it. On macOS and Linux there's one `beans-code` per computer: installing it from VS Code Insiders or VSCodium replaces the one from VS Code, and only the editor that installed it last can remove it. **Beans: Remove 'beans-code' command from PATH** takes it away. It doesn't work with Snap or Flatpak installs, or in Theia.
+If VS Code is already running with hints, `beans-code` opens what you named there, as `code` does. If it's running without hints, it opens there too, and `beans-code` tells you to run **Relaunch with hints** in it. **Beans: Remove terminal command from PATH** takes it away.
+
+In a fork of VS Code the command is named after the fork's own: `beans-code-insiders` in VS Code Insiders, `beans-codium` in VSCodium, `beans-cursor` in Cursor. Each editor gets its own, side by side, and Remove only takes away its own. A `beans-code` that Beans 0.5.0 installed from a fork moves to the fork's name the next time the fork starts, and Beans tells you. It doesn't work with Snap or Flatpak installs, or in Theia.
 
 ## What Beans does to VS Code
 
@@ -62,7 +64,7 @@ The Talon commands are in [`beans-talon/`](beans-talon), mirrored to the [beans-
 - **Slot** (`beans.slot`, takes a tab's letters): "slot <letters>" switches to the editor tab with those letters. See [Tab hints](#tab-hints).
 - **Inject** (`beans.inject`) runs the hint script again in every window. Beans also runs it when a command reaches a window that doesn't have the script, and asks you to say the command again.
 - **Relaunch** (`beans.relaunch`) quits VS Code and starts it again with the debug pipe, held by `cdp-relay.js`. The relay gives up after two minutes if the quit is canceled, and is replaced by the next Relaunch.
-- **Install beans-code** (`beans.installLauncher`) and **Remove beans-code** (`beans.removeLauncher`) put the `beans-code` command on your PATH and take it away. See [Start VS Code with hints from a terminal](#start-vs-code-with-hints-from-a-terminal).
+- **Install terminal command** (`beans.installLauncher`) and **Remove terminal command** (`beans.removeLauncher`) put `beans-code`, or a fork's own command, on your PATH and take it away. See [Start VS Code with hints from a terminal](#start-vs-code-with-hints-from-a-terminal).
 
 ### "this"
 
