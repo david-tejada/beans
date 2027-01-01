@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the terminal command's folder isn't in your PATH yet, Beans puts the line to add at the end of its message, with a "Copy line" button, and names the file it usually goes in.
+
 ## 0.6.0
 
 - In a fork of VS Code, the terminal command is named after the fork's own: `beans-codium` in VSCodium, `beans-code-insiders` in VS Code Insiders, `beans-cursor` in Cursor. VS Code keeps `beans-code`. Each editor gets its own, so installing from one no longer replaces another's. A `beans-code` installed from a fork moves to the fork's name the next time the fork starts.
