@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1
+
 - When the terminal command's folder isn't in your PATH yet, Beans puts the line to add at the end of its message, with a "Copy line" button, and names the file it usually goes in.
 
 ## 0.6.0
