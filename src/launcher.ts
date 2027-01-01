@@ -56,7 +56,11 @@ export async function installLauncher(context: vscode.ExtensionContext, isDevelo
 		const folder = path.dirname(scripts[0]);
 		if (process.platform === "win32") await changeUserPath((value) => withFolder(value, folder, "win32"));
 		log(`installed ${names.launcher} at ${scripts.join(", ")}, for ${paths.program}`);
-		vscode.window.showInformationMessage(installedMessage(folder, names, owners.includes("other editor")));
+		// Not awaited: it lasts until the user answers the toast, and a Talon
+		// command waits for this one to return.
+		showInstalled(folder, names, owners.includes("other editor")).catch((error: unknown) =>
+			logError("copying the PATH line", error),
+		);
 	} catch (error) {
 		logError(`installing ${names.launcher}`, error);
 		vscode.window.showErrorMessage(`Beans couldn't install ${names.launcher} (${messageOf(error)}).`);
@@ -330,21 +334,45 @@ async function scriptOwner(script: string, jobFile: string): Promise<ScriptOwner
 	return text.includes(SCRIPT_MARKER) ? "other editor" : "not Beans";
 }
 
-/** replacedOther: the script took the place of one another editor had installed under the same name. */
-function installedMessage(folder: string, names: Names, replacedOther: boolean): string {
+/**
+ * Says the command is installed and how to use it. When folder isn't in the
+ * user's PATH, that includes the line that adds it, with a button to copy it.
+ * replacedOther: the script took the place of one another editor had
+ * installed under the same name.
+ */
+async function showInstalled(folder: string, names: Names, replacedOther: boolean): Promise<void> {
 	const appName = vscode.env.appName;
-	const installed = replacedOther
-		? `Beans installed ${names.launcher}, in place of the one another editor had installed.`
-		: `Beans installed ${names.launcher}.`;
+	const installed = `Beans installed ${names.launcher}${replacedOther ? ", in place of the one another editor had installed" : ""}`;
 	const start = `${usage(names)} to start ${appName} with hints.`;
 	// A terminal inside the editor keeps the PATH the editor started with.
 	if (process.platform === "win32") {
-		return `${installed} Open a new terminal outside ${appName}, or restart ${appName}, and ${start}`;
+		vscode.window.showInformationMessage(
+			`${installed}. Open a new terminal outside ${appName}, or restart ${appName}, and ${start}`,
+		);
+		return;
 	}
-	const done = `${installed} Open a new terminal and ${start}`;
-	if (pathHasFolder(process.env.PATH ?? "", folder, process.platform)) return done;
-	return `${done} ${folder} isn't in your PATH yet: add export PATH="$HOME/.local/bin:$PATH" to your shell's startup file, such as ~/.zshrc or ~/.bashrc.`;
+	if (pathHasFolder(process.env.PATH ?? "", folder, process.platform)) {
+		vscode.window.showInformationMessage(`${installed}. Open a new terminal and ${start}`);
+		return;
+	}
+	const startupFile = `your shell's startup file, usually ${process.platform === "darwin" ? "~/.zshrc" : "~/.bashrc"}`;
+	// A toast shows backticks as they are and drops line breaks, so the line goes
+	// last, where nothing after it can be taken for part of it.
+	const choice = await vscode.window.showInformationMessage(
+		`${installed}, but ${folder} isn't in your PATH yet. Add a line to ${startupFile}, then open a new terminal and ${start} The line to add: ${PATH_LINE}`,
+		COPY_LINE,
+	);
+	if (choice !== COPY_LINE) return;
+	await vscode.env.clipboard.writeText(PATH_LINE);
+	// The click closed the toast, and the instructions with it.
+	vscode.window.showInformationMessage(
+		`Beans copied the line. Paste it at the end of ${startupFile}, then open a new terminal and ${start}`,
+	);
 }
+
+/** Puts ~/.local/bin, where scriptPaths has the script on macOS and Linux, in PATH. */
+const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
+const COPY_LINE = "Copy line";
 
 /** How to use the command, lowercase, without a full stop: "run beans-codium in place of codium". */
 function usage({ launcher, editor }: Names): string {
